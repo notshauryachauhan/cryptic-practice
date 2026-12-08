@@ -1,0 +1,70 @@
+name: Deploy Cryptic Puzzles
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build site and patch Exolve IDs
+        run: |
+          python3 - <<'EOF'
+          import json, re, shutil, subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          site = Path("_site")
+          out_puzzles = site / "puzzles"
+          out_puzzles.mkdir(parents=True, exist_ok=True)
+          shutil.copy2("index.html", site / "index.html")
+
+          entries = []
+          for src in sorted(Path("puzzles").glob("*.html")):
+              ts_raw = subprocess.check_output(
+                  ["git", "log", "-1", "--format=%ct", "--", str(src)],
+                  text=True,
+              ).strip()
+              ts = int(ts_raw) if ts_raw else 0
+              date_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%d %b %Y") if ts else ""
+
+              title = re.sub(r"[_-]+", " ", src.stem).strip()
+              slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", src.stem).strip("-").lower()
+
+              html = src.read_text(encoding="utf-8")
+              if "<title>" not in html.lower():
+                  html = re.sub(r"(<head[^>]*>)", rf"\1\n<title>{title}</title>", html, count=1, flags=re.I)
+              if "exolve-id:" not in html:
+                  html = re.sub(r"(exolve-begin[^\n]*\n)", rf"\1    exolve-id: {slug}\n", html, count=1)
+
+              (out_puzzles / src.name).write_text(html, encoding="utf-8")
+              entries.append({"file": src.name, "title": title, "date": date_str, "ts": ts})
+
+          entries.sort(key=lambda x: (-x["ts"], x["title"]))
+          (site / "puzzles.json").write_text(json.dumps(entries, indent=2), encoding="utf-8")
+          EOF
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4

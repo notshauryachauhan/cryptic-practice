@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cryptic Nights</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 560px;
+      margin: 2.5rem auto;
+      padding: 0 1.25rem;
+      line-height: 1.5;
+    }
+    h1 { margin-bottom: 0.25rem; }
+    .sub { opacity: 0.7; margin-top: 0; }
+    .latest {
+      display: block;
+      padding: 1rem 1.25rem;
+      margin: 1.5rem 0;
+      border-radius: 12px;
+      background: #2563eb;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 1.1rem;
+    }
+    .latest span { display: block; font-size: 0.85rem; font-weight: 400; opacity: 0.85; }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li { border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); }
+    li a {
+      display: flex;
+      justify-content: space-between;
+      padding: 0.8rem 0.25rem;
+      text-decoration: none;
+      color: inherit;
+    }
+    li a:hover { opacity: 0.75; }
+    .date { opacity: 0.6; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <h1>Cryptic Nights</h1>
+  <p class="sub">Pick a puzzle to solve in your browser.</p>
+  <div id="app">Loading puzzles…</div>
+
+  <script>
+    fetch('puzzles.json', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(puzzles => {
+        const app = document.getElementById('app');
+        if (!puzzles.length) {
+          app.textContent = 'No puzzles uploaded yet.';
+          return;
+        }
+        const [latest, ...older] = puzzles;
+        const link = f => `puzzles/${encodeURIComponent(f)}`;
+
+        app.innerHTML = `
+          <a class="latest" href="${link(latest.file)}">
+            <span>Latest puzzle · ${latest.date}</span>
+            ${latest.title} →
+          </a>
+          ${older.length ? `
+            <h3>Archive</h3>
+            <ul>
+              ${older.map(p => `
+                <li>
+                  <a href="${link(p.file)}">
+                    <span>${p.title}</span>
+                    <span class="date">${p.date}</span>
+                  </a>
+                </li>
+              `).join('')}
+            </ul>
+          ` : ''}
+        `;
+      })
+      .catch(() => {
+        document.getElementById('app').textContent = 'Could not load puzzle list.';
+      });
+  </script>
+</body>
+</html>
